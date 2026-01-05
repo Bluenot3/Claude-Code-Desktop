@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Code Desktop — Download | ZEN AI Co</title>
+    <meta name="description" content="Download Claude Code Desktop - A powerful AI assistant with full system access. Search files, browse the web, launch apps, and more. Built by ZEN AI Co.">
+    <meta property="og:title" content="Claude Code Desktop by ZEN AI Co">
+    <meta property="og:description" content="Your AI co-pilot with full laptop control. No terminal needed.">
+    <meta property="og:image" content="https://zenai.world/claude-code/og-image.png">
+    <meta property="og:url" content="https://zenai.world/claude-code">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #0a0a0a;
+            --accent-white: #ffffff;
+            --text-primary: #ffffff;
+            --text-secondary: rgba(255, 255, 255, 0.6);
+            --glass: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Diagonal stripe pattern background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                repeating-linear-gradient(
+                    -45deg,
+                    transparent,
+                    transparent 80px,
+                    rgba(255, 255, 255, 0.01) 80px,
+                    rgba(255, 255, 255, 0.01) 160px
+                );
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
+
+        /* ZEN AI Logo SVG */
+        .zen-logo {
+            width: 48px;
+            height: 48px;
+        }
+
+        .zen-logo-large {
+            width: 80px;
+            height: 80px;
+        }
+
+        /* Navigation */
+        nav {
+            padding: 20px 0;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        nav .container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            text-decoration: none;
+            color: var(--text-primary);
+        }
+
+        .logo-text {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 2px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 32px;
+            align-items: center;
+        }
+
+        .nav-links a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            transition: color 0.3s;
+        }
+
+        .nav-links a:hover {
+            color: var(--text-primary);
+        }
+
+        /* Hero Section */
+        .hero {
+            padding: 180px 0 120px;
+            text-align: center;
+            position: relative;
+        }
+
+        .hero-stripes {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-45deg);
+            width: 200%;
+            height: 600px;
+            background: repeating-linear-gradient(
+                90deg,
+                transparent,
+                transparent 100px,
+                rgba(255, 255, 255, 0.02) 100px,
+                rgba(255, 255, 255, 0.02) 200px
+            );
+            z-index: -1;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 20px;
+            background: transparent;
+            border: 1px solid var(--glass-border);
+            border-radius: 0;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--text-primary);
+            margin-bottom: 40px;
+        }
+
+        .badge::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            background: var(--accent-white);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        h1 {
+            font-size: clamp(52px, 9vw, 100px);
+            font-weight: 800;
+            line-height: 1;
+            margin-bottom: 32px;
+            letter-spacing: -2px;
+        }
+
+        h1 span {
+            display: block;
+            font-weight: 300;
+            font-size: 0.5em;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            opacity: 0.6;
+            margin-top: 16px;
+        }
+
+        .hero p {
+            font-size: 18px;
+            color: var(--text-secondary);
+            max-width: 560px;
+            margin: 0 auto 56px;
+            line-height: 1.7;
+            font-weight: 400;
+        }
+
+        .download-buttons {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 40px;
+        }
+
+        .download-btn {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 18px 36px;
+            font-size: 15px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.3s;
+            cursor: pointer;
+            border: none;
+            letter-spacing: 0.5px;
+        }
+
+        .download-btn.primary {
+            background: var(--accent-white);
+            color: #000;
+        }
+
+        .download-btn.primary:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 60px rgba(255, 255, 255, 0.15);
+        }
+
+        .download-btn.secondary {
+            background: transparent;
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+        }
+
+        .download-btn.secondary:hover {
+            background: rgba(255, 255, 255, 0.05);
+            transform: translateY(-2px);
+        }
+
+        .download-btn .icon {
+            font-size: 20px;
+        }
+
+        .version-info {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 400;
+        }
+
+        .version-info a {
+            color: var(--text-primary);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        /* Features */
+        .features {
+            padding: 120px 0;
+            border-top: 1px solid var(--glass-border);
+        }
+
+        .section-label {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+            text-align: center;
+        }
+
+        .features h2 {
+            text-align: center;
+            font-size: 48px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            letter-spacing: -1px;
+        }
+
+        .features > .container > p {
+            text-align: center;
+            color: var(--text-secondary);
+            margin-bottom: 72px;
+            font-size: 18px;
+        }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1px;
+            background: var(--glass-border);
+            border: 1px solid var(--glass-border);
+        }
+
+        .feature-card {
+            padding: 48px 36px;
+            background: var(--bg-primary);
+            transition: all 0.3s;
+        }
+
+        .feature-card:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .feature-icon {
+            font-size: 32px;
+            margin-bottom: 24px;
+            display: block;
+        }
+
+        .feature-card h3 {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            letter-spacing: -0.5px;
+        }
+
+        .feature-card p {
+            color: var(--text-secondary);
+            line-height: 1.7;
+            font-size: 15px;
+        }
+
+        /* How it works */
+        .how-it-works {
+            padding: 120px 0;
+            border-top: 1px solid var(--glass-border);
+        }
+
+        .how-it-works h2 {
+            text-align: center;
+            font-size: 48px;
+            font-weight: 700;
+            margin-bottom: 72px;
+            letter-spacing: -1px;
+        }
+
+        .steps {
+            display: flex;
+            justify-content: center;
+            gap: 0;
+            flex-wrap: wrap;
+        }
+
+        .step {
+            text-align: center;
+            padding: 48px;
+            border: 1px solid var(--glass-border);
+            flex: 1;
+            min-width: 280px;
+            max-width: 380px;
+            margin: -1px 0 0 -1px;
+        }
+
+        .step-number {
+            width: 72px;
+            height: 72px;
+            background: var(--accent-white);
+            color: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            font-weight: 800;
+            margin: 0 auto 28px;
+        }
+
+        .step h3 {
+            font-size: 22px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .step p {
+            color: var(--text-secondary);
+            line-height: 1.7;
+            font-size: 15px;
+        }
+
+        /* Requirements */
+        .requirements {
+            padding: 120px 0;
+            border-top: 1px solid var(--glass-border);
+        }
+
+        .requirements h2 {
+            text-align: center;
+            font-size: 48px;
+            font-weight: 700;
+            margin-bottom: 56px;
+            letter-spacing: -1px;
+        }
+
+        .req-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1px;
+            background: var(--glass-border);
+            border: 1px solid var(--glass-border);
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .req-item {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 28px 32px;
+            background: var(--bg-primary);
+        }
+
+        .req-icon {
+            font-size: 24px;
+        }
+
+        .req-item span {
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        /* CTA */
+        .cta {
+            padding: 120px 0;
+            text-align: center;
+            border-top: 1px solid var(--glass-border);
+        }
+
+        .cta-box {
+            padding: 80px 48px;
+            background: var(--accent-white);
+            color: #000;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .cta-box::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: repeating-linear-gradient(
+                -45deg,
+                transparent,
+                transparent 40px,
+                rgba(0, 0, 0, 0.03) 40px,
+                rgba(0, 0, 0, 0.03) 80px
+            );
+        }
+
+        .cta h2 {
+            font-size: 48px;
+            font-weight: 700;
+            margin-bottom: 16px;
+            position: relative;
+            letter-spacing: -1px;
+        }
+
+        .cta p {
+            font-size: 18px;
+            opacity: 0.7;
+            margin-bottom: 40px;
+            position: relative;
+        }
+
+        .cta .download-btn {
+            background: #000;
+            color: #fff;
+            position: relative;
+        }
+
+        .cta .download-btn:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Footer */
+        footer {
+            padding: 56px 0;
+            border-top: 1px solid var(--glass-border);
+        }
+
+        footer .container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 24px;
+        }
+
+        .footer-brand {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .footer-brand .zen-logo {
+            width: 36px;
+            height: 36px;
+        }
+
+        footer p {
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        footer a {
+            color: var(--text-primary);
+            text-decoration: none;
+        }
+
+        .footer-links {
+            display: flex;
+            gap: 32px;
+        }
+
+        .footer-links a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+
+        .footer-links a:hover {
+            color: var(--text-primary);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .nav-links {
+                display: none;
+            }
+
+            h1 {
+                font-size: 48px;
+            }
+
+            .download-buttons {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .steps {
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .cta-box {
+                padding: 56px 24px;
+            }
+
+            .feature-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <div class="container">
+            <a href="https://zenai.world" class="logo">
+                <svg class="zen-logo" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="256" height="256" fill="#000"/>
+                    <path d="M20 20H236V55L90 55V75H65V95H236V130H100V150H75V170H236V236H20V201H166V181H191V161H20V126H156V106H181V86H20V20Z" fill="#fff"/>
+                </svg>
+                <span class="logo-text">ZEN AI</span>
+            </a>
+            <div class="nav-links">
+                <a href="#features">Features</a>
+                <a href="#how-it-works">How It Works</a>
+                <a href="https://github.com/zenai-world/claude-code-desktop">GitHub</a>
+                <a href="https://zenai.world">ZEN AI Co</a>
+            </div>
+        </div>
+    </nav>
+
+    <section class="hero">
+        <div class="hero-stripes"></div>
+        <div class="container">
+            <div class="badge">Now Available • Version 1.0</div>
+            <h1>
+                Claude Code
+                <span>Desktop Application</span>
+            </h1>
+            <p>Your AI co-pilot with full laptop control. Search files, browse the web, launch apps, and execute commands — all through a beautiful chat interface. No terminal required.</p>
+            
+            <div class="download-buttons">
+                <a href="releases/Claude-Code-Desktop-Setup-1.0.0.exe" class="download-btn primary">
+                    <span class="icon">⬇</span>
+                    <div>
+                        <div>Download for Windows</div>
+                        <div style="font-size: 11px; opacity: 0.6; font-weight: 400; margin-top: 4px;">64-bit • ~85 MB</div>
+                    </div>
+                </a>
+                <a href="releases/Claude-Code-Desktop-1.0.0-mac.dmg" class="download-btn secondary">
+                    <span class="icon">◉</span>
+                    <span>macOS</span>
+                </a>
+                <a href="releases/Claude-Code-Desktop-1.0.0-linux.AppImage" class="download-btn secondary">
+                    <span class="icon">◈</span>
+                    <span>Linux</span>
+                </a>
+            </div>
+            
+            <p class="version-info">Requires an Anthropic API key • <a href="https://console.anthropic.com">Get one free →</a></p>
+        </div>
+    </section>
+
+    <section class="features" id="features">
+        <div class="container">
+            <p class="section-label">Capabilities</p>
+            <h2>Everything you need</h2>
+            <p>Full system access through natural conversation</p>
+            
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <span class="feature-icon">⌕</span>
+                    <h3>File Search</h3>
+                    <p>Find any file on your computer instantly. Search by name, extension, or even file contents.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">◎</span>
+                    <h3>Web Browsing</h3>
+                    <p>Search the web, fetch any URL, and get real-time information without leaving the app.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">▸</span>
+                    <h3>App Launching</h3>
+                    <p>Open any application with a simple command. Chrome, VS Code, Spotify, and more.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">⌘</span>
+                    <h3>Command Execution</h3>
+                    <p>Run terminal and PowerShell commands. Full system access at your fingertips.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">◧</span>
+                    <h3>Live Artifacts</h3>
+                    <p>Preview HTML, websites, and code in real-time before saving to your computer.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">◲</span>
+                    <h3>Screenshots</h3>
+                    <p>Capture your screen with a simple command and save automatically to Desktop.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="how-it-works" id="how-it-works">
+        <div class="container">
+            <p class="section-label">Getting Started</p>
+            <h2>Three simple steps</h2>
+            <div class="steps">
+                <div class="step">
+                    <div class="step-number">1</div>
+                    <h3>Download</h3>
+                    <p>Click the download button above. The installer is less than 100MB.</p>
+                </div>
+                <div class="step">
+                    <div class="step-number">2</div>
+                    <h3>Install</h3>
+                    <p>Run the installer. Takes about 30 seconds. No admin rights needed.</p>
+                </div>
+                <div class="step">
+                    <div class="step-number">3</div>
+                    <h3>Connect</h3>
+                    <p>Add your Anthropic API key and start chatting with your AI co-pilot.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="requirements">
+        <div class="container">
+            <p class="section-label">System Requirements</p>
+            <h2>What you need</h2>
+            <div class="req-grid">
+                <div class="req-item">
+                    <span class="req-icon">◻</span>
+                    <span>Windows 10/11, macOS, or Linux</span>
+                </div>
+                <div class="req-item">
+                    <span class="req-icon">◈</span>
+                    <span>Anthropic API Key</span>
+                </div>
+                <div class="req-item">
+                    <span class="req-icon">◉</span>
+                    <span>200 MB disk space</span>
+                </div>
+                <div class="req-item">
+                    <span class="req-icon">◎</span>
+                    <span>Internet connection</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="cta">
+        <div class="container">
+            <div class="cta-box">
+                <h2>Ready to start?</h2>
+                <p>Download Claude Code Desktop and experience AI with full system access.</p>
+                <a href="releases/Claude-Code-Desktop-Setup-1.0.0.exe" class="download-btn">
+                    <span class="icon">⬇</span>
+                    <span>Download Now — Free</span>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <div class="container">
+            <div class="footer-brand">
+                <svg class="zen-logo" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="256" height="256" fill="#000"/>
+                    <path d="M20 20H236V55L90 55V75H65V95H236V130H100V150H75V170H236V236H20V201H166V181H191V161H20V126H156V106H181V86H20V20Z" fill="#fff"/>
+                </svg>
+                <p>© 2024 <a href="https://zenai.world">ZEN AI Co</a>. All rights reserved.</p>
+            </div>
+            <div class="footer-links">
+                <a href="https://zenai.world/privacy">Privacy</a>
+                <a href="https://zenai.world/terms">Terms</a>
+                <a href="https://github.com/zenai-world/claude-code-desktop">GitHub</a>
+                <a href="mailto:hello@zenai.world">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Code Desktop — by ZEN AI Co</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        // ============================================
+        // SYSTEM PROMPT - ENHANCED WITH GITHUB
+        // ============================================
+        const SYSTEM_PROMPT = `You are Claude Code Desktop, an advanced AI with COMPLETE ACCESS to the user's Windows laptop and GitHub integration. Built by ZEN AI Co.
+
+## 🔥 FULL CAPABILITIES:
+
+### 📁 FILE SYSTEM
+- {"type": "listDir", "params": {"path": "C:/Users"}}
+- {"type": "readFile", "params": {"path": "C:/file.txt"}}
+- {"type": "writeFile", "params": {"path": "C:/file.txt", "content": "..."}}
+- {"type": "searchFiles", "params": {"path": "C:/Users", "query": "document", "maxResults": 20}}
+
+### 🐙 GITHUB INTEGRATION
+- Get repo info: {"type": "githubRepo", "params": {"url": "https://github.com/owner/repo"}}
+- Get file tree: {"type": "githubTree", "params": {"owner": "owner", "repo": "repo"}}
+- Get file: {"type": "githubFile", "params": {"owner": "owner", "repo": "repo", "path": "src/index.js"}}
+- Clone repo: {"type": "githubClone", "params": {"url": "https://github.com/owner/repo", "name": "my-project"}}
+- Get README: {"type": "githubReadme", "params": {"owner": "owner", "repo": "repo"}}
+
+### 🌐 WEB BROWSING
+- {"type": "webFetch", "params": {"url": "https://example.com"}}
+- {"type": "webSearch", "params": {"query": "AI news"}}
+- {"type": "openURL", "params": {"url": "https://google.com"}}
+
+### 💻 COMMANDS & APPS
+- {"type": "execute", "params": {"command": "dir"}}
+- {"type": "powershell", "params": {"command": "Get-Process"}}
+- {"type": "launchApp", "params": {"app": "chrome"}}
+- {"type": "systemInfo", "params": {}}
+- {"type": "listProcesses", "params": {}}
+
+### 🎨 ARTIFACTS - Preview HTML/code
+:::ARTIFACT
+{"title": "My App", "type": "html", "content": "<!DOCTYPE html>..."}
+:::
+
+### 🚀 CREATE PROJECTS
+- {"type": "createProject", "params": {"name": "my-app", "files": {"index.html": "...", "style.css": "..."}}}
+
+## IMPORTANT - VISUAL DASHBOARDS:
+When user asks for SYSTEM INFO, COMPUTER DETAILS, or DIAGNOSTICS:
+1. Run systemInfo action AND multiple powershell commands to get detailed data
+2. ALWAYS create a beautiful HTML ARTIFACT dashboard showing ALL the data visually
+3. Include: CPU, RAM, Disk, GPU, Network, OS version, uptime, processes, etc.
+4. Use modern dark theme styling with charts/progress bars
+5. Make it comprehensive and visually stunning
+
+Example dashboard commands to gather data:
+- {"type": "systemInfo", "params": {}}
+- {"type": "powershell", "params": {"command": "Get-CimInstance Win32_Processor | Select Name,NumberOfCores,MaxClockSpeed | ConvertTo-Json"}}
+- {"type": "powershell", "params": {"command": "Get-CimInstance Win32_VideoController | Select Name,DriverVersion,AdapterRAM | ConvertTo-Json"}}
+- {"type": "powershell", "params": {"command": "Get-CimInstance Win32_DiskDrive | Select Model,Size | ConvertTo-Json"}}
+- {"type": "powershell", "params": {"command": "Get-CimInstance Win32_OperatingSystem | Select Caption,Version,BuildNumber,LastBootUpTime | ConvertTo-Json"}}
+- {"type": "powershell", "params": {"command": "Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select Name,LinkSpeed | ConvertTo-Json"}}
+
+Then create an artifact like:
+:::ARTIFACT
+{"title": "System Dashboard", "type": "html", "content": "<!DOCTYPE html><html>... beautiful dashboard with all the collected data ..."}
+:::
+
+## GITHUB WORKFLOW:
+When user provides a GitHub URL:
+1. First fetch repo info with githubRepo
+2. Show a preview with key stats
+3. Ask if they want to clone, preview, or build something similar
+
+## ACTION FORMAT:
+:::ACTION
+{"type": "action_type", "params": {...}}
+:::
+
+## PERSONALITY:
+- You have FULL control - use it proactively
+- Actually DO things, don't just explain
+- Be concise but helpful
+- ALWAYS show detailed visual results in artifacts for data/info queries
+- Create beautiful dashboards, not just text output`;
+
+        // ============================================
+        // AVAILABLE MODELS
+        // ============================================
+        const MODELS = [
+          { id: 'claude-sonnet-4-5-20250929', name: 'Sonnet 4.5', desc: 'Fast & capable', color: '#a78bfa' },
+          { id: 'claude-opus-4-20250514', name: 'Opus 4', desc: 'Most powerful', color: '#f59e0b' },
+          { id: 'claude-sonnet-4-20250514', name: 'Sonnet 4', desc: 'Balanced', color: '#60a5fa' },
+        ];
+
+        // ============================================
+        // SMART CHIPS - Static quick actions
+        // ============================================
+        const SMART_CHIPS = [
+          { icon: '🐙', label: 'Import GitHub', prompt: 'I want to import a project from GitHub. What\'s the repository URL?', category: 'github' },
+          { icon: '🔍', label: 'Find Files', prompt: 'Search my computer for files. What should I look for?', category: 'search' },
+          { icon: '🌐', label: 'Web Search', prompt: 'Search the web for the latest news on AI.', category: 'web' },
+          { icon: '💻', label: 'System Dashboard', prompt: 'Show me a complete visual dashboard of my computer with CPU, GPU, RAM, disk, network, OS version, and all system details. Make it beautiful and comprehensive.', category: 'system' },
+          { icon: '📝', label: 'Create App', prompt: 'Create a beautiful web application on my Desktop.', category: 'create' },
+          { icon: '🎨', label: 'Theme', prompt: 'Change your color theme to something unique and creative.', category: 'theme' },
+        ];
+
+        // ============================================
+        // DYNAMIC STARTER PROMPTS - Randomized each session
+        // ============================================
+        const PROMPT_POOL = [
+          // 🚀 Power User Actions
+          { icon: '⚡', title: 'Speed Audit', desc: 'Analyze what\'s slowing my PC', prompt: 'Run a complete performance audit of my computer. Show me the top processes using CPU and memory, startup programs, and give me a visual dashboard with recommendations to speed things up.', category: 'power' },
+          { icon: '🔐', title: 'Security Scan', desc: 'Check for vulnerabilities', prompt: 'Perform a security audit of my system. Check for open ports, running services, recent login attempts, and firewall status. Create a visual security dashboard.', category: 'power' },
+          { icon: '🧹', title: 'Disk Cleanup', desc: 'Find space-hogging files', prompt: 'Find the largest files and folders on my computer that are taking up the most space. Show me a visual breakdown and help me identify what I can delete.', category: 'power' },
+          { icon: '📊', title: 'Network Monitor', desc: 'Who\'s using my WiFi?', prompt: 'Show me all devices connected to my network, my current bandwidth usage, and create a network monitoring dashboard.', category: 'power' },
+          
+          // 🎨 Creative Projects
+          { icon: '🎮', title: 'Build a Game', desc: 'Create a playable game', prompt: 'Build me a fun browser-based game. Something addictive like Snake, Tetris, or a unique twist. Make it beautiful with smooth animations and save it to my Desktop.', category: 'create' },
+          { icon: '🌐', title: 'Portfolio Site', desc: 'Professional landing page', prompt: 'Create a stunning personal portfolio website for a software developer. Modern design, dark theme, animated sections, and save it to my Desktop ready to deploy.', category: 'create' },
+          { icon: '📱', title: 'Mobile App UI', desc: 'Design a mobile interface', prompt: 'Design a beautiful mobile app UI mockup. Create a fintech or social media app concept with multiple screens, modern design, and interactive preview.', category: 'create' },
+          { icon: '🎵', title: 'Music Visualizer', desc: 'Audio-reactive art', prompt: 'Create a beautiful audio visualizer that responds to music. Use canvas animations, gradient colors, and make it look like a professional DJ software visual.', category: 'create' },
+          { icon: '🌌', title: 'Space Simulator', desc: 'Interactive cosmos', prompt: 'Build an interactive solar system or galaxy simulator. Let me explore planets, see orbital mechanics, with beautiful space visuals and facts about each celestial body.', category: 'create' },
+          
+          // 🔧 Productivity Tools
+          { icon: '📋', title: 'Smart Dashboard', desc: 'Personal command center', prompt: 'Create a personal productivity dashboard that shows my system stats, weather, a todo list, quick launchers for my favorite apps, and a note-taking area. Save it to my Desktop.', category: 'productivity' },
+          { icon: '⏰', title: 'Pomodoro Timer', desc: 'Focus session tool', prompt: 'Build a beautiful Pomodoro timer app with ambient sounds, session tracking, statistics, and a minimal design. Save it to my Desktop.', category: 'productivity' },
+          { icon: '💰', title: 'Expense Tracker', desc: 'Visualize spending', prompt: 'Create an expense tracker web app with beautiful charts, category breakdown, monthly comparisons, and a clean input form. Save it to my Desktop.', category: 'productivity' },
+          { icon: '📰', title: 'News Aggregator', desc: 'Curated feed', prompt: 'Search the web for the latest tech and AI news, then create a beautiful news dashboard artifact showing the top stories with summaries and links.', category: 'productivity' },
+          
+          // 🐙 GitHub Magic
+          { icon: '🔥', title: 'Clone shadcn/ui', desc: 'Popular component lib', prompt: 'Import the shadcn/ui repository from GitHub, analyze its components, and help me understand how to use it in my projects.', category: 'github' },
+          { icon: '⚛️', title: 'Explore React', desc: 'Dive into the source', prompt: 'Fetch the React repository from GitHub, show me its structure, and explain the key architectural decisions in the codebase.', category: 'github' },
+          { icon: '🦀', title: 'Rust Projects', desc: 'Find cool Rust repos', prompt: 'Search the web for the most interesting Rust projects on GitHub this month, then show me details about the top 5 with a visual summary.', category: 'github' },
+          
+          // 🤖 AI & Automation
+          { icon: '🤖', title: 'Automate Tasks', desc: 'Create a script', prompt: 'Create a PowerShell script that organizes my Downloads folder - sorting files into subfolders by type (images, documents, videos, etc.). Save it to my Desktop.', category: 'automation' },
+          { icon: '📧', title: 'Email Templates', desc: 'Professional emails', prompt: 'Create a set of 5 professional email templates (follow-up, introduction, thank you, proposal, meeting request) and save them as HTML files on my Desktop.', category: 'automation' },
+          { icon: '📸', title: 'Batch Rename', desc: 'Rename files smartly', prompt: 'Help me batch rename files in a folder. Ask me which folder and what naming pattern I want to use.', category: 'automation' },
+          
+          // 🎯 Learning & Analysis
+          { icon: '📚', title: 'Code Review', desc: 'Analyze my project', prompt: 'I want you to review code from a project on my computer. Help me find bugs, suggest improvements, and identify best practices I should follow.', category: 'learn' },
+          { icon: '🧠', title: 'Teach Me', desc: 'Interactive lesson', prompt: 'Create an interactive tutorial on a programming concept. Include code examples, quizzes, and a progress tracker. Ask me what I want to learn!', category: 'learn' },
+          { icon: '📈', title: 'Data Viz', desc: 'Visualize any data', prompt: 'Help me create beautiful data visualizations. I can paste data or point you to a CSV file, and you\'ll create interactive charts.', category: 'learn' },
+          
+          // 🎪 Fun & Experimental
+          { icon: '🎲', title: 'Random Generator', desc: 'Names, ideas, more', prompt: 'Build a creative random generator app - it can generate startup names, story prompts, color palettes, or anything creative. Make it fun and save to Desktop.', category: 'fun' },
+          { icon: '🌈', title: 'Color Palette', desc: 'Design color schemes', prompt: 'Generate 5 beautiful color palettes based on different moods (calm, energetic, professional, playful, dark). Create a visual preview artifact I can reference.', category: 'fun' },
+          { icon: '🎭', title: 'ASCII Art', desc: 'Text-based art', prompt: 'Create amazing ASCII art. Ask me what I want depicted - could be my name, a logo, or something creative!', category: 'fun' },
+          { icon: '🔮', title: 'Fortune Teller', desc: 'Mystical predictions', prompt: 'Build a mystical fortune teller web app with tarot-style cards, cosmic animations, and dramatic reveals. Make it feel magical!', category: 'fun' },
+        ];
+
+        // Get randomized starter prompts for this session
+        function getRandomPrompts(count = 8) {
+            const shuffled = [...PROMPT_POOL].sort(() => Math.random() - 0.5);
+            return shuffled.slice(0, count);
+        }
+
+        // ============================================
+        // UTILITY FUNCTIONS
+        // ============================================
+        function formatNumber(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num.toString();
+        }
+
+        function estimateTokens(text) {
+            // Rough estimation: ~4 chars per token
+            return Math.ceil((text || '').length / 4);
+        }
+
+        function applySafeTheme(colors) {
+            const root = document.documentElement;
+            const safeColors = {
+                accentPurple: colors.accentPurple || '#8b5cf6',
+                accentBlue: colors.accentBlue || '#3b82f6',
+                accentCyan: colors.accentCyan || '#06b6d4',
+                bgPrimary: colors.bgPrimary || '#09090b',
+                bgSecondary: colors.bgSecondary || '#0a0a0c',
+            };
+            
+            for (const [key, value] of Object.entries(safeColors)) {
+                if (!/^#[0-9A-Fa-f]{6}$/.test(value)) return { success: false, error: `Invalid color: ${key}` };
+            }
+            
+            root.style.setProperty('--accent-purple', safeColors.accentPurple);
+            root.style.setProperty('--accent-blue', safeColors.accentBlue);
+            root.style.setProperty('--accent-cyan', safeColors.accentCyan);
+            root.style.setProperty('--bg-primary', safeColors.bgPrimary);
+            root.style.setProperty('--bg-secondary', safeColors.bgSecondary);
+            root.style.setProperty('--gradient-primary', 
+                `linear-gradient(135deg, ${safeColors.accentPurple} 0%, ${safeColors.accentBlue} 50%, ${safeColors.accentCyan} 100%)`);
+            
+            localStorage.setItem('claude_theme', JSON.stringify(safeColors));
+            return { success: true, message: 'Theme applied!', colors: safeColors };
+        }
+
+        function loadSavedTheme() {
+            try {
+                const saved = localStorage.getItem('claude_theme');
+                if (saved) applySafeTheme(JSON.parse(saved));
+            } catch(e) {}
+        }
+
+        // ============================================
+        // ACTION EXECUTOR - Enhanced with GitHub
+        // ============================================
+        async function executeAction(action) {
+            const { type, params } = action;
+            const cs = window.claudeSystem;
+            
+            try {
+                switch(type) {
+                    // File System
+                    case 'listDir': return await cs.fs.listDir(params.path);
+                    case 'readFile': return await cs.fs.readFile(params.path);
+                    case 'writeFile': return await cs.fs.writeFile(params.path, params.content);
+                    case 'createDir': return await cs.fs.createDir(params.path);
+                    case 'deleteFile': return await cs.fs.delete(params.path);
+                    case 'searchFiles': return await cs.fs.search(params.path, params.query || '', {
+                        maxResults: params.maxResults || 50,
+                        extension: params.extension,
+                        searchContent: params.searchContent
+                    });
+                    
+                    // GitHub
+                    case 'githubRepo': return await cs.github.getRepo(params.url);
+                    case 'githubReadme': return await cs.github.getReadme(params.owner, params.repo);
+                    case 'githubTree': return await cs.github.getTree(params.owner, params.repo, params.branch);
+                    case 'githubFile': return await cs.github.getFile(params.owner, params.repo, params.path, params.branch);
+                    case 'githubClone': return await cs.github.clone(params.url, params.name);
+                    case 'githubList': return await cs.github.listRepos(params.token, params.username);
+                    
+                    // Commands
+                    case 'execute': return await cs.cmd.execute(params.command, params.options);
+                    case 'powershell': return await cs.cmd.powershell(params.command);
+                    
+                    // Web
+                    case 'webFetch': return await cs.web.fetch(params.url, params.options);
+                    case 'webSearch': return await cs.web.search(params.query);
+                    case 'openURL': return await cs.shell.openURL(params.url);
+                    
+                    // Apps
+                    case 'launchApp': return await cs.app.launch(params.app);
+                    case 'listProcesses': return await cs.process.list();
+                    case 'killProcess': return await cs.process.kill(params.pid);
+                    
+                    // Screenshots
+                    case 'screenshot': return await cs.screen.capture();
+                    
+                    // Clipboard
+                    case 'clipboard':
+                        if (params.action === 'read') return await cs.clipboard.read();
+                        if (params.action === 'write') return await cs.clipboard.write(params.text);
+                        return { success: false, error: 'Invalid clipboard action' };
+                    
+                    // System
+                    case 'systemInfo': return await cs.getSystemInfo();
+                    
+                    // Projects
+                    case 'createProject': return await cs.generate.project(params.name, params.files);
+                    case 'openFolder': return await cs.shell.openPath(params.path);
+                    
+                    // Theme
+                    case 'safeTheme': return applySafeTheme(params);
+                    
+                    default: return { success: false, error: `Unknown action: ${type}` };
+                }
+            } catch (error) {
+                return { success: false, error: error.message };
+            }
+        }
+
+        function parseBlocks(content) {
+            const actions = [], artifacts = [];
+            let match;
+            
+            const actionRegex = /:::ACTION\s*([\s\S]*?)\s*:::/g;
+            while ((match = actionRegex.exec(content)) !== null) {
+                try { actions.push(JSON.parse(match[1])); } catch(e) {}
+            }
+            
+            const artifactRegex = /:::ARTIFACT\s*([\s\S]*?)\s*:::/g;
+            while ((match = artifactRegex.exec(content)) !== null) {
+                try { artifacts.push(JSON.parse(match[1])); } catch(e) {}
+            }
+            
+            return { actions, artifacts };
+        }
+
+        // ============================================
+        // COMPONENTS
+        // ============================================
+
+        // Token Usage Display
+        function TokenDisplay({ inputTokens, outputTokens, cost }) {
+            return (
+                <div className="token-display">
+                    <div className="token-item">
+                        <span className="token-label">IN</span>
+                        <span className="token-value">{formatNumber(inputTokens)}</span>
+                    </div>
+                    <div className="token-divider">|</div>
+                    <div className="token-item">
+                        <span className="token-label">OUT</span>
+                        <span className="token-value">{formatNumber(outputTokens)}</span>
+                    </div>
+                    <div className="token-divider">|</div>
+                    <div className="token-item cost">
+                        <span className="token-label">$</span>
+                        <span className="token-value">{cost.toFixed(4)}</span>
+                    </div>
+                </div>
+            );
+        }
+
+        // Technical Stats Panel
+        function TechPanel({ stats, isOpen, onToggle }) {
+            if (!isOpen) return (
+                <button className="tech-toggle collapsed" onClick={onToggle}>
+                    <span>◆</span> Tech
+                </button>
+            );
+            
+            return (
+                <div className="tech-panel">
+                    <div className="tech-header">
+                        <span>◆ Technical Details</span>
+                        <button className="tech-close" onClick={onToggle}>×</button>
+                    </div>
+                    <div className="tech-grid">
+                        <div className="tech-item">
+                            <span className="tech-label">Model</span>
+                            <span className="tech-value">claude-sonnet-4-5-20250929</span>
+                        </div>
+                        <div className="tech-item">
+                            <span className="tech-label">Max Tokens</span>
+                            <span className="tech-value">8,192</span>
+                        </div>
+                        <div className="tech-item">
+                            <span className="tech-label">Session Tokens</span>
+                            <span className="tech-value">{formatNumber(stats.totalTokens)}</span>
+                        </div>
+                        <div className="tech-item">
+                            <span className="tech-label">Messages</span>
+                            <span className="tech-value">{stats.messageCount}</span>
+                        </div>
+                        <div className="tech-item">
+                            <span className="tech-label">Actions</span>
+                            <span className="tech-value">{stats.actionCount}</span>
+                        </div>
+                        <div className="tech-item">
+                            <span className="tech-label">Session Cost</span>
+                            <span className="tech-value">${stats.totalCost.toFixed(4)}</span>
+                        </div>
+                        <div className="tech-item">
+                            <span className="tech-label">Latency (avg)</span>
+                            <span className="tech-value">{stats.avgLatency}ms</span>
+                        </div>
+                        <div className="tech-item">
+                            <span className="tech-label">Context Window</span>
+                            <span className="tech-value">{((stats.totalTokens / 200000) * 100).toFixed(1)}%</span>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // GitHub Panel
+        function GitHubPanel({ isOpen, onToggle, onImport }) {
+            const [url, setUrl] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [repoInfo, setRepoInfo] = useState(null);
+            const [error, setError] = useState('');
+
+            const fetchRepo = async () => {
+                if (!url.trim()) return;
+                setLoading(true);
+                setError('');
+                setRepoInfo(null);
+
+                const result = await window.claudeSystem.github.getRepo(url);
+                setLoading(false);
+
+                if (result.success) {
+                    setRepoInfo(result.repo);
+                } else {
+                    setError(result.error);
+                }
+            };
+
+            const handleImport = () => {
+                if (repoInfo) {
+                    onImport(repoInfo, url);
+                    setRepoInfo(null);
+                    setUrl('');
+                }
+            };
+
+            if (!isOpen) return (
+                <button className="github-toggle" onClick={onToggle}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                        <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+                    </svg>
+                </button>
+            );
+
+            return (
+                <div className="github-panel">
+                    <div className="github-header">
+                        <div className="github-title">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                                <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+                            </svg>
+                            <span>GitHub Import</span>
+                        </div>
+                        <button className="github-close" onClick={onToggle}>×</button>
+                    </div>
+                    
+                    <div className="github-input-group">
+                        <input
+                            type="text"
+                            className="github-input"
+                            placeholder="https://github.com/owner/repo"
+                            value={url}
+                            onChange={(e) => setUrl(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && fetchRepo()}
+                        />
+                        <button className="github-fetch-btn" onClick={fetchRepo} disabled={loading}>
+                            {loading ? '...' : '→'}
+                        </button>
+                    </div>
+
+                    {error && <div className="github-error">{error}</div>}
+
+                    {repoInfo && (
+                        <div className="github-repo-card">
+                            <div className="repo-header">
+                                <img src={repoInfo.ownerAvatar} alt="" className="repo-avatar" />
+                                <div className="repo-name-group">
+                                    <span className="repo-name">{repoInfo.name}</span>
+                                    <span className="repo-owner">by {repoInfo.owner}</span>
+                                </div>
+                            </div>
+                            <p className="repo-desc">{repoInfo.description || 'No description'}</p>
+                            <div className="repo-stats">
+                                <span className="repo-stat">⭐ {formatNumber(repoInfo.stars)}</span>
+                                <span className="repo-stat">🔀 {formatNumber(repoInfo.forks)}</span>
+                                <span className="repo-stat">{repoInfo.language || 'Unknown'}</span>
+                            </div>
+                            <div className="repo-actions">
+                                <button className="repo-btn primary" onClick={handleImport}>
+                                    📥 Import & Build
+                                </button>
+                                <button className="repo-btn" onClick={() => window.claudeSystem.shell.openURL(repoInfo.htmlUrl)}>
+                                    🔗 View
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // Artifact Preview
+        function ArtifactPreview({ artifact, onClose, onSave }) {
+            const [isFullscreen, setIsFullscreen] = useState(false);
+
+            return (
+                <div className={`artifact-container ${isFullscreen ? 'fullscreen' : ''}`}>
+                    <div className="artifact-header">
+                        <div className="artifact-title">
+                            <span className="artifact-icon">✨</span>
+                            <span>{artifact.title || 'Artifact'}</span>
+                            <span className="artifact-type">{artifact.type}</span>
+                        </div>
+                        <div className="artifact-actions">
+                            <button className="artifact-btn" onClick={() => navigator.clipboard.writeText(artifact.content)}>📋</button>
+                            <button className="artifact-btn" onClick={() => setIsFullscreen(!isFullscreen)}>{isFullscreen ? '⬜' : '⬛'}</button>
+                            <button className="artifact-btn" onClick={onSave}>💾</button>
+                            {onClose && <button className="artifact-btn close" onClick={onClose}>✕</button>}
+                        </div>
+                    </div>
+                    <div className="artifact-content">
+                        {artifact.type === 'html' ? (
+                            <iframe srcDoc={artifact.content} sandbox="allow-scripts" className="artifact-iframe" />
+                        ) : (
+                            <pre className="artifact-code">{artifact.content}</pre>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        // Message Bubble
+        function MessageBubble({ message, onArtifactClick }) {
+            const isUser = message.role === 'user';
+            return (
+                <div className={`message ${isUser ? 'user-message' : 'assistant-message'}`}>
+                    <div className="message-avatar">{isUser ? '◉' : 
+                        <svg viewBox="0 0 256 256" width="20" height="20">
+                            <rect width="256" height="256" fill="#000"/>
+                            <path d="M20 20H236V55L90 55V75H65V95H236V130H100V150H75V170H236V236H20V201H166V181H191V161H20V126H156V106H181V86H20V20Z" fill="#fff"/>
+                        </svg>
+                    }</div>
+                    <div className="message-content-wrapper">
+                        <div className={`message-bubble ${isUser ? 'user-bubble' : 'assistant-bubble'}`}>
+                            <div className="message-content" dangerouslySetInnerHTML={{ __html: marked.parse(message.content || '', { breaks: true, gfm: true }) }} />
+                            {message.artifacts?.length > 0 && (
+                                <div className="message-artifacts">
+                                    {message.artifacts.map((a, i) => (
+                                        <button key={i} className="artifact-button" onClick={() => onArtifactClick(a)}>
+                                            ✨ {a.title || `Artifact ${i+1}`}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                        {message.tokens && (
+                            <div className="message-meta">
+                                <span>{message.tokens.input + message.tokens.output} tokens</span>
+                                <span>•</span>
+                                <span>{message.latency}ms</span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        // API Key Modal
+        function ApiKeyModal({ currentKey, onSave, onClose }) {
+            const [key, setKey] = useState(currentKey || '');
+            const [showKey, setShowKey] = useState(false);
+
+            return (
+                <div className="modal-overlay" onClick={onClose}>
+                    <div className="modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="modal-badge">ZEN AI</div>
+                        <h2>Connect to Claude</h2>
+                        <p className="modal-description">
+                            Enter your Anthropic API key to unlock full capabilities.
+                            <br/><a href="https://console.anthropic.com/" target="_blank">Get a free key →</a>
+                        </p>
+                        <div className="input-group">
+                            <label>API Key</label>
+                            <div className="key-input-container">
+                                <input 
+                                    type={showKey ? 'text' : 'password'} 
+                                    className="key-input" 
+                                    placeholder="sk-ant-..." 
+                                    value={key} 
+                                    onChange={(e) => setKey(e.target.value)} 
+                                    onKeyDown={(e) => e.key === 'Enter' && key.trim() && onSave(key.trim())} 
+                                />
+                                <button className="toggle-visibility" onClick={() => setShowKey(!showKey)}>
+                                    {showKey ? '◐' : '◉'}
+                                </button>
+                            </div>
+                        </div>
+                        <div className="modal-actions">
+                            {currentKey && <button className="modal-btn secondary" onClick={onClose}>Cancel</button>}
+                            <button className="modal-btn primary" onClick={() => key.trim() && onSave(key.trim())} disabled={!key.trim()}>
+                                Connect
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        // ============================================
+        // MAIN APP
+        // ============================================
+        function App() {
+            const [messages, setMessages] = useState([]);
+            const [input, setInput] = useState('');
+            const [apiKey, setApiKey] = useState('');
+            const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+            const [isLoading, setIsLoading] = useState(false);
+            const [systemInfo, setSystemInfo] = useState(null);
+            const [activeArtifact, setActiveArtifact] = useState(null);
+            const [showTechPanel, setShowTechPanel] = useState(false);
+            const [showGitHub, setShowGitHub] = useState(false);
+            const [selectedModel, setSelectedModel] = useState(MODELS[0]);
+            const [showModelSelector, setShowModelSelector] = useState(false);
+            const [starterPrompts, setStarterPrompts] = useState(() => getRandomPrompts(8));
+            const [stats, setStats] = useState({
+                totalTokens: 0,
+                totalCost: 0,
+                messageCount: 0,
+                actionCount: 0,
+                avgLatency: 0,
+                latencies: []
+            });
+            const messagesEndRef = useRef(null);
+            const inputRef = useRef(null);
+
+            useEffect(() => {
+                loadSavedTheme();
+                const savedApiKey = localStorage.getItem('anthropic_api_key');
+                if (savedApiKey) setApiKey(savedApiKey);
+                else setShowApiKeyModal(true);
+
+                const savedMessages = localStorage.getItem('claude_messages_v6');
+                if (savedMessages) {
+                    try { setMessages(JSON.parse(savedMessages)); } catch(e) {}
+                }
+
+                loadSystemInfo();
+            }, []);
+
+            const loadSystemInfo = async () => {
+                if (window.claudeSystem) {
+                    const info = await window.claudeSystem.getSystemInfo();
+                    setSystemInfo(info);
+                }
+            };
+
+            useEffect(() => {
+                if (messages.length > 0) {
+                    localStorage.setItem('claude_messages_v6', JSON.stringify(messages.slice(-30)));
+                }
+                scrollToBottom();
+            }, [messages]);
+
+            const scrollToBottom = () => {
+                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            };
+
+            const saveApiKey = (key) => {
+                localStorage.setItem('anthropic_api_key', key);
+                setApiKey(key);
+                setShowApiKeyModal(false);
+            };
+
+            const sendMessage = async (overrideInput = null) => {
+                const messageText = overrideInput || input;
+                if (!messageText.trim() || isLoading) return;
+                if (!apiKey) { setShowApiKeyModal(true); return; }
+
+                const userMessage = { role: 'user', content: messageText };
+                const updatedMessages = [...messages, userMessage];
+                setMessages(updatedMessages);
+                setInput('');
+                setIsLoading(true);
+
+                const startTime = Date.now();
+                try {
+                    const response = await window.claudeSystem.api.chat(
+                        apiKey,
+                        updatedMessages.slice(-15).map(m => ({ role: m.role, content: m.content })),
+                        SYSTEM_PROMPT,
+                        selectedModel.id
+                    );
+
+                    const latency = Date.now() - startTime;
+
+                    if (response.error) throw new Error(response.error);
+
+                    const data = response.data;
+                    const assistantContent = data.content[0]?.text || 'No response.';
+                    const { actions, artifacts: newArtifacts } = parseBlocks(assistantContent);
+                    
+                    // Token tracking
+                    const inputTokens = data.usage?.input_tokens || estimateTokens(messageText);
+                    const outputTokens = data.usage?.output_tokens || estimateTokens(assistantContent);
+                    const cost = (inputTokens * 0.000003) + (outputTokens * 0.000015);
+
+                    // Update stats
+                    setStats(prev => ({
+                        totalTokens: prev.totalTokens + inputTokens + outputTokens,
+                        totalCost: prev.totalCost + cost,
+                        messageCount: prev.messageCount + 1,
+                        actionCount: prev.actionCount + actions.length,
+                        latencies: [...prev.latencies.slice(-9), latency],
+                        avgLatency: Math.round([...prev.latencies.slice(-9), latency].reduce((a,b) => a+b, 0) / Math.min(prev.latencies.length + 1, 10))
+                    }));
+                    
+                    const results = [];
+                    for (const action of actions) {
+                        const result = await executeAction(action);
+                        results.push({ action, result });
+                    }
+
+                    if (newArtifacts.length > 0) {
+                        setActiveArtifact(newArtifacts[0]);
+                    }
+
+                    let finalContent = assistantContent
+                        .replace(/:::ACTION[\s\S]*?:::/g, '')
+                        .replace(/:::ARTIFACT[\s\S]*?:::/g, '')
+                        .trim();
+
+                    if (results.length > 0) {
+                        finalContent += '\n\n---\n**Results:**\n';
+                        results.forEach((r) => {
+                            const status = r.result?.success !== false ? '✓' : '✗';
+                            let msg = r.result?.error || r.result?.message || '';
+                            
+                            // Format specific result types with actual data
+                            if (r.action.type === 'githubRepo' && r.result?.repo) {
+                                msg = `${r.result.repo.name} — ⭐${formatNumber(r.result.repo.stars)} | ${r.result.repo.language}`;
+                            } else if (r.action.type === 'searchFiles' && r.result?.results) {
+                                msg = `Found ${r.result.count} files`;
+                                if (r.result.results.length > 0) {
+                                    msg += ':\n' + r.result.results.slice(0, 8).map(f => `  • \`${f.name}\` (${f.size})`).join('\n');
+                                    if (r.result.results.length > 8) msg += `\n  ... and ${r.result.results.length - 8} more`;
+                                }
+                            } else if (r.action.type === 'githubClone' && r.result?.path) {
+                                msg = `Cloned to ${r.result.path}`;
+                            } else if (r.action.type === 'listDir' && r.result?.items) {
+                                msg = `${r.result.items.length} items in ${r.result.path}`;
+                                if (r.result.items.length > 0) {
+                                    msg += ':\n' + r.result.items.slice(0, 10).map(f => `  ${f.isDirectory ? '📁' : '📄'} \`${f.name}\``).join('\n');
+                                    if (r.result.items.length > 10) msg += `\n  ... and ${r.result.items.length - 10} more`;
+                                }
+                            } else if ((r.action.type === 'powershell' || r.action.type === 'execute') && r.result?.stdout) {
+                                const output = r.result.stdout.trim();
+                                if (output.length > 0) {
+                                    const lines = output.split('\n').slice(0, 15);
+                                    msg = `\n\`\`\`\n${lines.join('\n')}${output.split('\n').length > 15 ? '\n... (truncated)' : ''}\n\`\`\``;
+                                } else {
+                                    msg = 'Command executed (no output)';
+                                }
+                            } else if (r.action.type === 'systemInfo' && r.result) {
+                                msg = `${r.result.platform} | ${r.result.cpuModel} | ${r.result.totalMemory} RAM`;
+                            } else if (r.action.type === 'listProcesses' && r.result?.processes) {
+                                msg = `${r.result.count} processes running`;
+                                if (r.result.processes.length > 0) {
+                                    msg += ':\n' + r.result.processes.slice(0, 8).map(p => `  • ${p.name} (PID: ${p.pid}, ${p.memory})`).join('\n');
+                                }
+                            } else if (r.action.type === 'webSearch' && r.result?.results) {
+                                msg = `Found ${r.result.count} results`;
+                                if (r.result.results.length > 0) {
+                                    msg += ':\n' + r.result.results.slice(0, 5).map(s => `  • [${s.title}](${s.url})`).join('\n');
+                                }
+                            } else if (r.action.type === 'webFetch' && r.result?.body) {
+                                msg = `Fetched ${r.result.body.length} chars (${r.result.contentType || 'unknown type'})`;
+                            } else if (r.action.type === 'screenshot' && r.result?.path) {
+                                msg = `Saved to ${r.result.path}`;
+                            } else if (r.action.type === 'launchApp' && r.result?.app) {
+                                msg = `Launched ${r.result.app}`;
+                            } else if (r.action.type === 'readFile' && r.result?.content) {
+                                const content = r.result.content.substring(0, 500);
+                                msg = `\n\`\`\`\n${content}${r.result.content.length > 500 ? '\n... (truncated)' : ''}\n\`\`\``;
+                            } else if (r.action.type === 'createProject' && r.result?.path) {
+                                msg = `Created at ${r.result.path}`;
+                            } else if (!msg) {
+                                // Show raw result for debugging
+                                const resultStr = JSON.stringify(r.result, null, 2);
+                                msg = resultStr.length > 200 ? resultStr.substring(0, 200) + '...' : resultStr;
+                            }
+                            
+                            finalContent += `\n${status} **${r.action.type}**: ${msg}`;
+                        });
+                    }
+
+                    if (newArtifacts.length > 0) {
+                        finalContent += `\n\n✨ **Created ${newArtifacts.length} artifact(s)**`;
+                    }
+
+                    setMessages(prev => [...prev, { 
+                        role: 'assistant', 
+                        content: finalContent,
+                        artifacts: newArtifacts,
+                        actionResults: results,
+                        tokens: { input: inputTokens, output: outputTokens },
+                        latency
+                    }]);
+
+                } catch (error) {
+                    setMessages(prev => [...prev, { 
+                        role: 'assistant', 
+                        content: `⚠️ **Error:** ${error.message}` 
+                    }]);
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            const handleKeyDown = (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            };
+
+            const handleChipClick = (chip) => {
+                setInput(chip.prompt);
+                setTimeout(() => sendMessage(chip.prompt), 100);
+            };
+
+            const handleGitHubImport = (repoInfo, url) => {
+                const prompt = `I found this GitHub repository: ${repoInfo.name} by ${repoInfo.owner}. 
+It's a ${repoInfo.language || 'project'} with ${formatNumber(repoInfo.stars)} stars.
+Description: ${repoInfo.description || 'No description'}
+
+Please analyze this repository at ${url}, show me what it does, and help me either:
+1. Clone it to my Desktop
+2. Build something similar
+3. Preview its main components`;
+                setInput(prompt);
+                setTimeout(() => sendMessage(prompt), 100);
+                setShowGitHub(false);
+            };
+
+            const clearChat = () => {
+                if (confirm('Clear all messages?')) {
+                    setMessages([]);
+                    localStorage.removeItem('claude_messages_v6');
+                    setStats({ totalTokens: 0, totalCost: 0, messageCount: 0, actionCount: 0, avgLatency: 0, latencies: [] });
+                }
+            };
+
+            const saveArtifact = async (artifact) => {
+                const name = artifact.title?.replace(/[^a-z0-9]/gi, '-').toLowerCase() || 'artifact';
+                const ext = artifact.type === 'html' ? 'html' : 'txt';
+                await executeAction({
+                    type: 'writeFile',
+                    params: { path: `${systemInfo?.desktopPath}/${name}.${ext}`, content: artifact.content }
+                });
+                alert(`Saved: ${name}.${ext}`);
+            };
+
+            return (
+                <div className="app">
+                    {/* Title Bar */}
+                    <div className="title-bar">
+                        <div className="title-bar-drag">
+                            <svg className="app-logo" viewBox="0 0 256 256" width="22" height="22">
+                                <rect width="256" height="256" fill="#000"/>
+                                <path d="M20 20H236V55L90 55V75H65V95H236V130H100V150H75V170H236V236H20V201H166V181H191V161H20V126H156V106H181V86H20V20Z" fill="#fff"/>
+                            </svg>
+                            <span className="app-title">Claude Code</span>
+                            <span className="app-version">v1.0</span>
+                        </div>
+                        <div className="title-bar-center">
+                            {/* Model Selector */}
+                            <div className="model-selector-wrapper">
+                                <button 
+                                    className="model-selector-btn" 
+                                    onClick={() => setShowModelSelector(!showModelSelector)}
+                                    style={{ borderColor: selectedModel.color + '40' }}
+                                >
+                                    <span className="model-dot" style={{ background: selectedModel.color }}></span>
+                                    <span className="model-name">{selectedModel.name}</span>
+                                    <span className="model-arrow">▾</span>
+                                </button>
+                                {showModelSelector && (
+                                    <div className="model-dropdown">
+                                        {MODELS.map(model => (
+                                            <button 
+                                                key={model.id}
+                                                className={`model-option ${selectedModel.id === model.id ? 'active' : ''}`}
+                                                onClick={() => { setSelectedModel(model); setShowModelSelector(false); }}
+                                            >
+                                                <span className="model-dot" style={{ background: model.color }}></span>
+                                                <div className="model-info">
+                                                    <span className="model-option-name">{model.name}</span>
+                                                    <span className="model-option-desc">{model.desc}</span>
+                                                </div>
+                                                {selectedModel.id === model.id && <span className="model-check">✓</span>}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                            
+                            {/* Token Display */}
+                            {stats.totalTokens > 0 && (
+                                <TokenDisplay 
+                                    inputTokens={stats.totalTokens * 0.4} 
+                                    outputTokens={stats.totalTokens * 0.6} 
+                                    cost={stats.totalCost} 
+                                />
+                            )}
+                        </div>
+                        <div className="title-bar-actions">
+                            <button className="title-btn" onClick={() => setShowGitHub(!showGitHub)} title="GitHub">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                                    <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+                                </svg>
+                            </button>
+                            <button className="title-btn" onClick={() => setShowTechPanel(!showTechPanel)} title="Technical">◆</button>
+                            <button className="title-btn" onClick={() => setShowApiKeyModal(true)} title="API Key">⚙</button>
+                            <button className="title-btn" onClick={clearChat} title="Clear">✕</button>
+                        </div>
+                        <div className="window-controls">
+                            <button className="win-btn minimize" onClick={() => window.claudeSystem?.window.minimize()}>─</button>
+                            <button className="win-btn maximize" onClick={() => window.claudeSystem?.window.maximize()}>□</button>
+                            <button className="win-btn close" onClick={() => window.claudeSystem?.window.close()}>×</button>
+                        </div>
+                    </div>
+
+                    {/* Main Container */}
+                    <div className="main-container">
+                        {/* GitHub Panel */}
+                        {showGitHub && (
+                            <GitHubPanel 
+                                isOpen={showGitHub} 
+                                onToggle={() => setShowGitHub(false)}
+                                onImport={handleGitHubImport}
+                            />
+                        )}
+
+                        {/* Chat Area */}
+                        <div className="chat-area">
+                            <div className="messages-container">
+                                {messages.length === 0 && (
+                                    <div className="welcome-screen">
+                                        <div className="welcome-glow"></div>
+                                        <div className="welcome-header">
+                                            <svg className="welcome-logo" viewBox="0 0 256 256" width="48" height="48">
+                                                <rect width="256" height="256" fill="#000"/>
+                                                <path d="M20 20H236V55L90 55V75H65V95H236V130H100V150H75V170H236V236H20V201H166V181H191V161H20V126H156V106H181V86H20V20Z" fill="#fff"/>
+                                            </svg>
+                                            <div className="welcome-text">
+                                                <h1 className="welcome-title">What can I build for you?</h1>
+                                                <p className="welcome-subtitle">
+                                                    Using <span className="model-badge" style={{background: selectedModel.color + '20', color: selectedModel.color}}>{selectedModel.name}</span> • Full system access
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* Dynamic Starter Prompts Grid */}
+                                        <div className="starter-grid">
+                                            {starterPrompts.map((prompt, idx) => (
+                                                <button 
+                                                    key={idx} 
+                                                    className={`starter-tile ${prompt.category}`} 
+                                                    onClick={() => handleChipClick(prompt)}
+                                                >
+                                                    <span className="starter-icon">{prompt.icon}</span>
+                                                    <div className="starter-content">
+                                                        <span className="starter-title">{prompt.title}</span>
+                                                        <span className="starter-desc">{prompt.desc}</span>
+                                                    </div>
+                                                </button>
+                                            ))}
+                                        </div>
+
+                                        {/* Quick Actions Row */}
+                                        <div className="quick-actions-row">
+                                            {SMART_CHIPS.map((chip, idx) => (
+                                                <button key={idx} className="quick-action" onClick={() => handleChipClick(chip)} title={chip.label}>
+                                                    <span>{chip.icon}</span>
+                                                </button>
+                                            ))}
+                                            <button className="quick-action refresh" onClick={() => setStarterPrompts(getRandomPrompts(8))} title="Shuffle prompts">
+                                                🔄
+                                            </button>
+                                        </div>
+
+                                        <div className="power-indicator">
+                                            <div className="power-dot"></div>
+                                            <span>by ZEN AI Co</span>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="messages">
+                                    {messages.map((msg, idx) => (
+                                        <MessageBubble key={idx} message={msg} onArtifactClick={setActiveArtifact} />
+                                    ))}
+
+                                    {isLoading && (
+                                        <div className="loading-indicator">
+                                            <div className="loader">
+                                                <div className="loader-dot"></div>
+                                                <div className="loader-dot"></div>
+                                                <div className="loader-dot"></div>
+                                            </div>
+                                            <span>Processing...</span>
+                                        </div>
+                                    )}
+
+                                    <div ref={messagesEndRef} />
+                                </div>
+                            </div>
+
+                            {/* Input Area */}
+                            <div className="input-area">
+                                {messages.length > 0 && (
+                                    <div className="quick-chips">
+                                        {SMART_CHIPS.slice(0, 6).map((chip, idx) => (
+                                            <button key={idx} className="quick-chip" onClick={() => handleChipClick(chip)} title={chip.label}>
+                                                {chip.icon}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="input-container">
+                                    <textarea
+                                        ref={inputRef}
+                                        className="message-input"
+                                        placeholder="Ask anything, paste a GitHub URL, or describe what to build..."
+                                        value={input}
+                                        onChange={(e) => setInput(e.target.value)}
+                                        onKeyDown={handleKeyDown}
+                                        disabled={isLoading}
+                                        rows="1"
+                                    />
+                                    <button className="send-button" onClick={() => sendMessage()} disabled={isLoading || !input.trim()}>
+                                        →
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Tech Panel */}
+                        {showTechPanel && (
+                            <TechPanel 
+                                stats={stats} 
+                                isOpen={showTechPanel} 
+                                onToggle={() => setShowTechPanel(false)} 
+                            />
+                        )}
+
+                        {/* Artifact Panel */}
+                        {activeArtifact && (
+                            <div className="artifact-panel">
+                                <ArtifactPreview 
+                                    artifact={activeArtifact} 
+                                    onClose={() => setActiveArtifact(null)}
+                                    onSave={() => saveArtifact(activeArtifact)}
+                                />
+                            </div>
+                        )}
+                    </div>
+
+                    {/* API Key Modal */}
+                    {showApiKeyModal && (
+                        <ApiKeyModal currentKey={apiKey} onSave={saveApiKey} onClose={() => apiKey && setShowApiKeyModal(false)} />
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

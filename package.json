@@ -1,0 +1,80 @@
+{
+  "name": "claude-code-desktop",
+  "productName": "Claude Code Desktop",
+  "version": "1.0.0",
+  "description": "AI-powered desktop assistant with full system access - by ZEN AI",
+  "main": "main.js",
+  "author": {
+    "name": "ZEN AI Co",
+    "email": "hello@zenai.world",
+    "url": "https://zenai.world"
+  },
+  "homepage": "https://zenai.world/claude-code",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac",
+    "build:linux": "electron-builder --linux",
+    "build:all": "electron-builder -mwl"
+  },
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.9.1"
+  },
+  "build": {
+    "appId": "world.zenai.claudecode",
+    "productName": "Claude Code Desktop",
+    "copyright": "Copyright © 2024 ZEN AI Co",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "styles.css",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Claude-Code-Desktop-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "deleteAppDataOnUninstall": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Claude Code Desktop",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    },
+    "mac": {
+      "target": ["dmg", "zip"],
+      "icon": "build/icon.icns",
+      "artifactName": "Claude-Code-Desktop-${version}-mac.${ext}",
+      "category": "public.app-category.developer-tools"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "build/icons",
+      "artifactName": "Claude-Code-Desktop-${version}-linux.${ext}",
+      "category": "Development"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://zenai.world/claude-code/releases"
+    }
+  }
+}
