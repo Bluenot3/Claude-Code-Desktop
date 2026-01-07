@@ -99,7 +99,8 @@ contextBridge.exposeInMainWorld('claudeSystem', {
     getReadme: (owner, repo) => ipcRenderer.invoke('github:getReadme', owner, repo),
     getTree: (owner, repo, branch) => ipcRenderer.invoke('github:getTree', owner, repo, branch),
     getFile: (owner, repo, filePath, branch) => ipcRenderer.invoke('github:getFile', owner, repo, filePath, branch),
-    clone: (repoUrl, targetName) => ipcRenderer.invoke('github:clone', repoUrl, targetName),
+    getAllFiles: (owner, repo, branch, maxFiles) => ipcRenderer.invoke('github:getAllFiles', owner, repo, branch, maxFiles),
+    clone: (repoUrl, targetName, branch) => ipcRenderer.invoke('github:clone', repoUrl, targetName, branch),
     listRepos: (token, username) => ipcRenderer.invoke('github:listRepos', token, username),
   }
 });

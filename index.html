@@ -32,9 +32,10 @@
 
 ### 🐙 GITHUB INTEGRATION
 - Get repo info: {"type": "githubRepo", "params": {"url": "https://github.com/owner/repo"}}
-- Get file tree: {"type": "githubTree", "params": {"owner": "owner", "repo": "repo"}}
-- Get file: {"type": "githubFile", "params": {"owner": "owner", "repo": "repo", "path": "src/index.js"}}
-- Clone repo: {"type": "githubClone", "params": {"url": "https://github.com/owner/repo", "name": "my-project"}}
+- Get file tree: {"type": "githubTree", "params": {"owner": "owner", "repo": "repo", "branch": "main"}}
+- Get file: {"type": "githubFile", "params": {"owner": "owner", "repo": "repo", "path": "src/index.js", "branch": "main"}}
+- Get all files: {"type": "githubGetAllFiles", "params": {"owner": "owner", "repo": "repo", "branch": "main", "maxFiles": 100}}
+- Clone repo: {"type": "githubClone", "params": {"url": "https://github.com/owner/repo", "name": "my-project", "branch": "main"}}
 - Get README: {"type": "githubReadme", "params": {"owner": "owner", "repo": "repo"}}
 
 ### 🌐 WEB BROWSING
@@ -80,9 +81,16 @@ Then create an artifact like:
 
 ## GITHUB WORKFLOW:
 When user provides a GitHub URL:
-1. First fetch repo info with githubRepo
-2. Show a preview with key stats
-3. Ask if they want to clone, preview, or build something similar
+1. First fetch repo info with githubRepo to get metadata
+2. Show a preview with key stats (stars, language, description)
+3. Offer to:
+   - Clone the entire repo locally (githubClone)
+   - Fetch the full file tree (githubTree) to see structure
+   - Get all files content (githubGetAllFiles) for analysis
+   - Get specific files (githubFile) to examine code
+   - Build something similar based on the repo
+4. If cloning, wait for completion then offer to analyze the codebase
+5. If fetching files, analyze the structure and key files to understand the project
 
 ## ACTION FORMAT:
 :::ACTION
@@ -241,7 +249,8 @@ When user provides a GitHub URL:
                     case 'githubReadme': return await cs.github.getReadme(params.owner, params.repo);
                     case 'githubTree': return await cs.github.getTree(params.owner, params.repo, params.branch);
                     case 'githubFile': return await cs.github.getFile(params.owner, params.repo, params.path, params.branch);
-                    case 'githubClone': return await cs.github.clone(params.url, params.name);
+                    case 'githubGetAllFiles': return await cs.github.getAllFiles(params.owner, params.repo, params.branch, params.maxFiles);
+                    case 'githubClone': return await cs.github.clone(params.url, params.name, params.branch);
                     case 'githubList': return await cs.github.listRepos(params.token, params.username);
                     
                     // Commands
@@ -385,20 +394,31 @@ When user provides a GitHub URL:
             const [loading, setLoading] = useState(false);
             const [repoInfo, setRepoInfo] = useState(null);
             const [error, setError] = useState('');
+            const [status, setStatus] = useState('');
 
             const fetchRepo = async () => {
                 if (!url.trim()) return;
                 setLoading(true);
                 setError('');
+                setStatus('Connecting to GitHub...');
                 setRepoInfo(null);
 
-                const result = await window.claudeSystem.github.getRepo(url);
-                setLoading(false);
+                try {
+                    const result = await window.claudeSystem.github.getRepo(url);
+                    setLoading(false);
+                    setStatus('');
 
-                if (result.success) {
-                    setRepoInfo(result.repo);
-                } else {
-                    setError(result.error);
+                    if (result.success) {
+                        setRepoInfo(result.repo);
+                        setError('');
+                    } else {
+                        setError(result.error || 'Failed to fetch repository');
+                        setStatus('');
+                    }
+                } catch (err) {
+                    setLoading(false);
+                    setError(`Connection error: ${err.message}. Check your internet connection.`);
+                    setStatus('');
                 }
             };
 
@@ -407,6 +427,32 @@ When user provides a GitHub URL:
                     onImport(repoInfo, url);
                     setRepoInfo(null);
                     setUrl('');
+                }
+            };
+
+            const handleClone = async () => {
+                if (!repoInfo) return;
+                setLoading(true);
+                setStatus('Cloning repository...');
+                setError('');
+                
+                try {
+                    const result = await window.claudeSystem.github.clone(url, repoInfo.name, repoInfo.defaultBranch);
+                    setLoading(false);
+                    setStatus('');
+                    
+                    if (result.success) {
+                        setError('');
+                        alert(`Repository cloned successfully to:\n${result.path}`);
+                        // Optionally open the folder
+                        window.claudeSystem.shell.openPath(result.path);
+                    } else {
+                        setError(result.error || 'Failed to clone repository');
+                    }
+                } catch (err) {
+                    setLoading(false);
+                    setError(`Clone error: ${err.message}`);
+                    setStatus('');
                 }
             };
 
@@ -437,14 +483,27 @@ When user provides a GitHub URL:
                             placeholder="https://github.com/owner/repo"
                             value={url}
                             onChange={(e) => setUrl(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && fetchRepo()}
+                            onKeyDown={(e) => e.key === 'Enter' && !loading && fetchRepo()}
+                            disabled={loading}
                         />
-                        <button className="github-fetch-btn" onClick={fetchRepo} disabled={loading}>
-                            {loading ? '...' : '→'}
+                        <button className="github-fetch-btn" onClick={fetchRepo} disabled={loading || !url.trim()}>
+                            {loading ? <span className="spinner">⟳</span> : '→'}
                         </button>
                     </div>
 
-                    {error && <div className="github-error">{error}</div>}
+                    {status && (
+                        <div className="github-status">
+                            <span className="status-spinner">⟳</span>
+                            {status}
+                        </div>
+                    )}
+
+                    {error && (
+                        <div className="github-error">
+                            <span className="error-icon">⚠</span>
+                            {error}
+                        </div>
+                    )}
 
                     {repoInfo && (
                         <div className="github-repo-card">
@@ -460,10 +519,14 @@ When user provides a GitHub URL:
                                 <span className="repo-stat">⭐ {formatNumber(repoInfo.stars)}</span>
                                 <span className="repo-stat">🔀 {formatNumber(repoInfo.forks)}</span>
                                 <span className="repo-stat">{repoInfo.language || 'Unknown'}</span>
+                                {repoInfo.size && <span className="repo-stat">📦 {(repoInfo.size / 1024).toFixed(1)} MB</span>}
                             </div>
                             <div className="repo-actions">
-                                <button className="repo-btn primary" onClick={handleImport}>
-                                    📥 Import & Build
+                                <button className="repo-btn primary" onClick={handleImport} disabled={loading}>
+                                    📥 Import & Analyze
+                                </button>
+                                <button className="repo-btn" onClick={handleClone} disabled={loading}>
+                                    {loading ? '⏳' : '📋'} Clone
                                 </button>
                                 <button className="repo-btn" onClick={() => window.claudeSystem.shell.openURL(repoInfo.htmlUrl)}>
                                     🔗 View

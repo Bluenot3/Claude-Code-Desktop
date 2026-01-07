@@ -22,6 +22,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      webSecurity: false, // Allow network access
+      allowRunningInsecureContent: true,
     },
     backgroundColor: '#050510',
     titleBarStyle: 'hidden',
@@ -318,39 +320,89 @@ ipcMain.handle('cmd:powershell', async (event, command) => {
 
 ipcMain.handle('web:fetch', async (event, url, options = {}) => {
   return new Promise((resolve) => {
-    const protocol = url.startsWith('https') ? https : http;
-    
-    const req = protocol.get(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        ...options.headers
-      },
-      timeout: options.timeout || 30000
-    }, (res) => {
-      // Handle redirects
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        resolve({ success: true, redirect: true, location: res.headers.location, statusCode: res.statusCode });
+    try {
+      // Validate URL
+      if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
+        resolve({ success: false, error: 'Invalid URL. Must start with http:// or https://' });
         return;
       }
       
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        resolve({
-          success: true,
-          statusCode: res.statusCode,
-          headers: res.headers,
-          contentType: res.headers['content-type'],
-          body: data.substring(0, options.maxLength || 50000) // Limit response size
+      const protocol = url.startsWith('https') ? https : http;
+      const maxLength = options.maxLength || 5000000; // 5MB default
+      
+      const req = protocol.get(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept': '*/*',
+          ...options.headers
+        },
+        timeout: options.timeout || 60000
+      }, (res) => {
+        // Handle redirects
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          resolve({ 
+            success: true, 
+            redirect: true, 
+            location: res.headers.location, 
+            statusCode: res.statusCode 
+          });
+          return;
+        }
+        
+        // Check content length
+        const contentLength = parseInt(res.headers['content-length'] || '0');
+        if (contentLength > maxLength) {
+          resolve({ 
+            success: false, 
+            error: `Response too large: ${(contentLength / 1024 / 1024).toFixed(2)}MB (max: ${(maxLength / 1024 / 1024).toFixed(2)}MB)` 
+          });
+          return;
+        }
+        
+        let data = '';
+        let receivedBytes = 0;
+        
+        res.on('data', chunk => {
+          receivedBytes += chunk.length;
+          if (receivedBytes > maxLength) {
+            req.destroy();
+            resolve({ 
+              success: false, 
+              error: `Response too large: exceeded ${(maxLength / 1024 / 1024).toFixed(2)}MB limit` 
+            });
+            return;
+          }
+          data += chunk;
+        });
+        
+        res.on('end', () => {
+          resolve({
+            success: res.statusCode >= 200 && res.statusCode < 300,
+            statusCode: res.statusCode,
+            headers: res.headers,
+            contentType: res.headers['content-type'],
+            body: data,
+            size: receivedBytes
+          });
         });
       });
-    });
-    
-    req.on('error', (error) => resolve({ success: false, error: error.message }));
-    req.on('timeout', () => {
-      req.destroy();
-      resolve({ success: false, error: 'Request timed out' });
-    });
+      
+      req.on('error', (error) => {
+        resolve({ 
+          success: false, 
+          error: `Network error: ${error.message}. Check your internet connection.` 
+        });
+      });
+      
+      req.on('timeout', () => {
+        req.destroy();
+        resolve({ success: false, error: 'Request timed out. Check your internet connection.' });
+      });
+      
+      req.setTimeout(options.timeout || 60000);
+    } catch (error) {
+      resolve({ success: false, error: `Error: ${error.message}` });
+    }
   });
 });
 
@@ -626,70 +678,88 @@ ipcMain.handle('window:close', () => { mainWindow.close(); return { success: tru
 // Fetch GitHub repo info from URL
 ipcMain.handle('github:getRepo', async (event, repoUrl) => {
   return new Promise((resolve) => {
-    // Parse GitHub URL: https://github.com/owner/repo or github.com/owner/repo
-    const match = repoUrl.match(/github\.com\/([^\/]+)\/([^\/\?\#]+)/);
-    if (!match) {
-      resolve({ success: false, error: 'Invalid GitHub URL. Expected format: https://github.com/owner/repo' });
-      return;
-    }
-    
-    const owner = match[1];
-    const repo = match[2].replace(/\.git$/, '');
-    
-    const options = {
-      hostname: 'api.github.com',
-      path: `/repos/${owner}/${repo}`,
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Claude-Code-Desktop/1.0',
-        'Accept': 'application/vnd.github.v3+json'
+    try {
+      // Parse GitHub URL: https://github.com/owner/repo or github.com/owner/repo
+      const match = repoUrl.match(/github\.com\/([^\/]+)\/([^\/\?\#]+)/);
+      if (!match) {
+        resolve({ success: false, error: 'Invalid GitHub URL. Expected format: https://github.com/owner/repo' });
+        return;
       }
-    };
-    
-    const req = https.request(options, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          const repoData = JSON.parse(data);
-          if (res.statusCode !== 200) {
-            resolve({ success: false, error: repoData.message || 'Repository not found' });
-            return;
-          }
-          
-          resolve({
-            success: true,
-            repo: {
-              name: repoData.name,
-              fullName: repoData.full_name,
-              description: repoData.description,
-              owner: repoData.owner?.login,
-              ownerAvatar: repoData.owner?.avatar_url,
-              stars: repoData.stargazers_count,
-              forks: repoData.forks_count,
-              watchers: repoData.watchers_count,
-              language: repoData.language,
-              topics: repoData.topics || [],
-              defaultBranch: repoData.default_branch,
-              htmlUrl: repoData.html_url,
-              cloneUrl: repoData.clone_url,
-              createdAt: repoData.created_at,
-              updatedAt: repoData.updated_at,
-              size: repoData.size,
-              license: repoData.license?.name,
-              openIssues: repoData.open_issues_count,
-              isPrivate: repoData.private,
-              homepage: repoData.homepage
+      
+      const owner = match[1];
+      const repo = match[2].replace(/\.git$/, '').replace(/\/$/, '');
+      
+      const options = {
+        hostname: 'api.github.com',
+        path: `/repos/${owner}/${repo}`,
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Claude-Code-Desktop/1.0',
+          'Accept': 'application/vnd.github.v3+json'
+        },
+        timeout: 30000
+      };
+      
+      const req = https.request(options, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => {
+          try {
+            const repoData = JSON.parse(data);
+            if (res.statusCode !== 200) {
+              resolve({ 
+                success: false, 
+                error: repoData.message || `HTTP ${res.statusCode}: Repository not found`,
+                statusCode: res.statusCode
+              });
+              return;
             }
-          });
-        } catch (e) {
-          resolve({ success: false, error: 'Failed to parse repository data' });
-        }
+            
+            resolve({
+              success: true,
+              repo: {
+                name: repoData.name,
+                fullName: repoData.full_name,
+                description: repoData.description,
+                owner: repoData.owner?.login,
+                ownerAvatar: repoData.owner?.avatar_url,
+                stars: repoData.stargazers_count,
+                forks: repoData.forks_count,
+                watchers: repoData.watchers_count,
+                language: repoData.language,
+                topics: repoData.topics || [],
+                defaultBranch: repoData.default_branch || 'main',
+                htmlUrl: repoData.html_url,
+                cloneUrl: repoData.clone_url,
+                createdAt: repoData.created_at,
+                updatedAt: repoData.updated_at,
+                size: repoData.size,
+                license: repoData.license?.name,
+                openIssues: repoData.open_issues_count,
+                isPrivate: repoData.private,
+                homepage: repoData.homepage
+              }
+            });
+          } catch (e) {
+            resolve({ success: false, error: `Failed to parse repository data: ${e.message}` });
+          }
+        });
       });
-    });
-    
-    req.on('error', error => resolve({ success: false, error: error.message }));
-    req.end();
+      
+      req.on('error', error => {
+        resolve({ success: false, error: `Network error: ${error.message}` });
+      });
+      
+      req.on('timeout', () => {
+        req.destroy();
+        resolve({ success: false, error: 'Request timed out. Check your internet connection.' });
+      });
+      
+      req.setTimeout(30000);
+      req.end();
+    } catch (error) {
+      resolve({ success: false, error: `Error: ${error.message}` });
+    }
   });
 });
 
@@ -734,45 +804,62 @@ ipcMain.handle('github:getReadme', async (event, owner, repo) => {
 // Get repo file tree
 ipcMain.handle('github:getTree', async (event, owner, repo, branch = 'main') => {
   return new Promise((resolve) => {
-    const options = {
-      hostname: 'api.github.com',
-      path: `/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Claude-Code-Desktop/1.0',
-        'Accept': 'application/vnd.github.v3+json'
-      }
+    // First get the default branch if not provided
+    const getTree = (branchName) => {
+      const options = {
+        hostname: 'api.github.com',
+        path: `/repos/${owner}/${repo}/git/trees/${branchName}?recursive=1`,
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Claude-Code-Desktop/1.0',
+          'Accept': 'application/vnd.github.v3+json'
+        },
+        timeout: 30000
+      };
+      
+      const req = https.request(options, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => {
+          try {
+            const tree = JSON.parse(data);
+            if (res.statusCode !== 200) {
+              resolve({ success: false, error: tree.message || `HTTP ${res.statusCode}: Tree not found` });
+              return;
+            }
+            
+            resolve({
+              success: true,
+              sha: tree.sha,
+              truncated: tree.truncated,
+              tree: (tree.tree || []).map(f => ({
+                path: f.path,
+                type: f.type,
+                size: f.size,
+                sha: f.sha,
+                url: f.url
+              }))
+            });
+          } catch (e) {
+            resolve({ success: false, error: `Failed to parse file tree: ${e.message}` });
+          }
+        });
+      });
+      
+      req.on('error', error => {
+        resolve({ success: false, error: `Network error: ${error.message}` });
+      });
+      
+      req.on('timeout', () => {
+        req.destroy();
+        resolve({ success: false, error: 'Request timed out' });
+      });
+      
+      req.setTimeout(30000);
+      req.end();
     };
     
-    const req = https.request(options, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          const tree = JSON.parse(data);
-          if (res.statusCode !== 200) {
-            resolve({ success: false, error: tree.message || 'Tree not found' });
-            return;
-          }
-          
-          resolve({
-            success: true,
-            sha: tree.sha,
-            truncated: tree.truncated,
-            tree: tree.tree?.slice(0, 200).map(f => ({
-              path: f.path,
-              type: f.type,
-              size: f.size
-            })) || []
-          });
-        } catch (e) {
-          resolve({ success: false, error: 'Failed to parse file tree' });
-        }
-      });
-    });
-    
-    req.on('error', error => resolve({ success: false, error: error.message }));
-    req.end();
+    getTree(branch);
   });
 });
 
@@ -781,12 +868,13 @@ ipcMain.handle('github:getFile', async (event, owner, repo, filePath, branch = '
   return new Promise((resolve) => {
     const options = {
       hostname: 'api.github.com',
-      path: `/repos/${owner}/${repo}/contents/${encodeURIComponent(filePath)}?ref=${branch}`,
+      path: `/repos/${owner}/${repo}/contents/${encodeURIComponent(filePath)}?ref=${encodeURIComponent(branch)}`,
       method: 'GET',
       headers: {
         'User-Agent': 'Claude-Code-Desktop/1.0',
         'Accept': 'application/vnd.github.v3+json'
-      }
+      },
+      timeout: 30000
     };
     
     const req = https.request(options, (res) => {
@@ -796,57 +884,160 @@ ipcMain.handle('github:getFile', async (event, owner, repo, filePath, branch = '
         try {
           const file = JSON.parse(data);
           if (res.statusCode !== 200) {
-            resolve({ success: false, error: file.message || 'File not found' });
+            resolve({ success: false, error: file.message || `HTTP ${res.statusCode}: File not found` });
+            return;
+          }
+          
+          // Handle directory listings (array response)
+          if (Array.isArray(file)) {
+            resolve({ 
+              success: true, 
+              isDirectory: true, 
+              items: file.map(f => ({
+                name: f.name,
+                path: f.path,
+                type: f.type,
+                size: f.size,
+                downloadUrl: f.download_url
+              }))
+            });
             return;
           }
           
           // Decode base64 content
-          const content = Buffer.from(file.content, 'base64').toString('utf-8');
-          resolve({ success: true, content, name: file.name, path: file.path, size: file.size });
+          if (file.encoding === 'base64' && file.content) {
+            const content = Buffer.from(file.content.replace(/\n/g, ''), 'base64').toString('utf-8');
+            resolve({ 
+              success: true, 
+              content, 
+              name: file.name, 
+              path: file.path, 
+              size: file.size,
+              sha: file.sha,
+              encoding: file.encoding
+            });
+          } else {
+            resolve({ success: false, error: 'File encoding not supported or file is too large' });
+          }
         } catch (e) {
-          resolve({ success: false, error: 'Failed to parse file' });
+          resolve({ success: false, error: `Failed to parse file: ${e.message}` });
         }
       });
     });
     
-    req.on('error', error => resolve({ success: false, error: error.message }));
+    req.on('error', error => {
+      resolve({ success: false, error: `Network error: ${error.message}` });
+    });
+    
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ success: false, error: 'Request timed out' });
+    });
+    
+    req.setTimeout(30000);
     req.end();
   });
 });
 
 // Clone/download a repo to desktop
-ipcMain.handle('github:clone', async (event, repoUrl, targetName) => {
+ipcMain.handle('github:clone', async (event, repoUrl, targetName, branch = 'main') => {
   return new Promise((resolve) => {
-    const match = repoUrl.match(/github\.com\/([^\/]+)\/([^\/\?\#]+)/);
-    if (!match) {
-      resolve({ success: false, error: 'Invalid GitHub URL' });
+    try {
+      const match = repoUrl.match(/github\.com\/([^\/]+)\/([^\/\?\#]+)/);
+      if (!match) {
+        resolve({ success: false, error: 'Invalid GitHub URL' });
+        return;
+      }
+      
+      const owner = match[1];
+      const repo = match[2].replace(/\.git$/, '').replace(/\/$/, '');
+      const projectPath = path.join(DESKTOP_PATH, targetName || repo);
+      
+      // Check if git is available
+      exec('git --version', (gitCheckError) => {
+        if (!gitCheckError) {
+          // Try git clone first
+          exec(`git clone --depth 1 https://github.com/${owner}/${repo}.git "${projectPath}"`, 
+            { timeout: 300000, maxBuffer: 10 * 1024 * 1024 }, 
+            (error, stdout, stderr) => {
+              if (!error) {
+                resolve({ success: true, method: 'git', path: projectPath });
+              } else {
+                // Fallback: download as zip
+                downloadAsZip(owner, repo, branch, projectPath, resolve);
+              }
+            }
+          );
+        } else {
+          // Git not available, use zip download
+          downloadAsZip(owner, repo, branch, projectPath, resolve);
+        }
+      });
+    } catch (error) {
+      resolve({ success: false, error: `Error: ${error.message}` });
+    }
+  });
+});
+
+// Helper function to download repo as zip
+function downloadAsZip(owner, repo, branch, projectPath, resolve) {
+  const zipUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/${branch}.zip`;
+  const zipPath = path.join(DESKTOP_PATH, `${repo}-temp-${Date.now()}.zip`);
+  const extractPath = path.join(DESKTOP_PATH, `${repo}-${branch}`);
+  
+  // Download zip
+  const file = fs.createWriteStream(zipPath);
+  https.get(zipUrl, {
+    headers: {
+      'User-Agent': 'Claude-Code-Desktop/1.0'
+    },
+    timeout: 300000
+  }, (res) => {
+    if (res.statusCode !== 200) {
+      file.close();
+      fs.unlinkSync(zipPath);
+      resolve({ success: false, error: `Failed to download: HTTP ${res.statusCode}` });
       return;
     }
     
-    const owner = match[1];
-    const repo = match[2].replace(/\.git$/, '');
-    const projectPath = path.join(DESKTOP_PATH, targetName || repo);
-    
-    // Try git clone first, fall back to zip download
-    exec(`git clone https://github.com/${owner}/${repo}.git "${projectPath}"`, { timeout: 120000 }, (error) => {
-      if (!error) {
-        resolve({ success: true, method: 'git', path: projectPath });
-      } else {
-        // Fallback: download as zip
-        const zipUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/main.zip`;
-        const zipPath = path.join(DESKTOP_PATH, `${repo}-temp.zip`);
+    res.pipe(file);
+    file.on('finish', () => {
+      file.close();
+      // Extract zip
+      const extractCommand = `powershell.exe -Command "$ProgressPreference = 'SilentlyContinue'; Expand-Archive -Path '${zipPath.replace(/\\/g, '\\\\')}' -DestinationPath '${DESKTOP_PATH.replace(/\\/g, '\\\\')}' -Force; Remove-Item '${zipPath.replace(/\\/g, '\\\\')}'"`;
+      
+      exec(extractCommand, { timeout: 300000 }, (extractError) => {
+        if (extractError) {
+          resolve({ success: false, error: `Failed to extract: ${extractError.message}` });
+          return;
+        }
         
-        exec(`powershell.exe -Command "Invoke-WebRequest -Uri '${zipUrl}' -OutFile '${zipPath}'; Expand-Archive -Path '${zipPath}' -DestinationPath '${DESKTOP_PATH}' -Force; Remove-Item '${zipPath}'; Rename-Item '${path.join(DESKTOP_PATH, repo + '-main')}' '${projectPath}'"`, { timeout: 120000 }, (zipError) => {
-          if (zipError) {
-            resolve({ success: false, error: 'Failed to clone repository: ' + zipError.message });
-          } else {
-            resolve({ success: true, method: 'zip', path: projectPath });
+        // Rename extracted folder
+        if (fs.existsSync(extractPath)) {
+          if (fs.existsSync(projectPath)) {
+            fs.rmSync(projectPath, { recursive: true, force: true });
           }
-        });
-      }
+          fs.renameSync(extractPath, projectPath);
+          resolve({ success: true, method: 'zip', path: projectPath });
+        } else {
+          resolve({ success: false, error: 'Extracted folder not found' });
+        }
+      });
     });
+  }).on('error', (error) => {
+    file.close();
+    if (fs.existsSync(zipPath)) {
+      fs.unlinkSync(zipPath);
+    }
+    resolve({ success: false, error: `Download failed: ${error.message}` });
+  }).on('timeout', () => {
+    file.close();
+    if (fs.existsSync(zipPath)) {
+      fs.unlinkSync(zipPath);
+    }
+    resolve({ success: false, error: 'Download timed out' });
   });
-});
+}
 
 // List user repos (requires token)
 ipcMain.handle('github:listRepos', async (event, token, username) => {
@@ -861,7 +1052,8 @@ ipcMain.handle('github:listRepos', async (event, token, username) => {
         'User-Agent': 'Claude-Code-Desktop/1.0',
         'Accept': 'application/vnd.github.v3+json',
         ...(token ? { 'Authorization': `token ${token}` } : {})
-      }
+      },
+      timeout: 30000
     };
     
     const req = https.request(options, (res) => {
@@ -890,12 +1082,143 @@ ipcMain.handle('github:listRepos', async (event, token, username) => {
             }))
           });
         } catch (e) {
-          resolve({ success: false, error: 'Failed to parse repos' });
+          resolve({ success: false, error: `Failed to parse repos: ${e.message}` });
         }
       });
     });
     
-    req.on('error', error => resolve({ success: false, error: error.message }));
+    req.on('error', error => resolve({ success: false, error: `Network error: ${error.message}` }));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ success: false, error: 'Request timed out' });
+    });
+    
+    req.setTimeout(30000);
     req.end();
+  });
+});
+
+// Fetch all files from a repo (with size limits)
+ipcMain.handle('github:getAllFiles', async (event, owner, repo, branch = 'main', maxFiles = 100) => {
+  return new Promise(async (resolve) => {
+    try {
+      // First get the tree
+      const treeResult = await new Promise((treeResolve) => {
+        const options = {
+          hostname: 'api.github.com',
+          path: `/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,
+          method: 'GET',
+          headers: {
+            'User-Agent': 'Claude-Code-Desktop/1.0',
+            'Accept': 'application/vnd.github.v3+json'
+          },
+          timeout: 30000
+        };
+        
+        const req = https.request(options, (res) => {
+          let data = '';
+          res.on('data', chunk => data += chunk);
+          res.on('end', () => {
+            try {
+              const tree = JSON.parse(data);
+              if (res.statusCode !== 200) {
+                treeResolve({ success: false, error: tree.message || 'Tree not found' });
+                return;
+              }
+              treeResolve({ success: true, tree: tree.tree || [] });
+            } catch (e) {
+              treeResolve({ success: false, error: `Failed to parse tree: ${e.message}` });
+            }
+          });
+        });
+        
+        req.on('error', error => treeResolve({ success: false, error: error.message }));
+        req.on('timeout', () => {
+          req.destroy();
+          treeResolve({ success: false, error: 'Request timed out' });
+        });
+        
+        req.setTimeout(30000);
+        req.end();
+      });
+      
+      if (!treeResult.success) {
+        resolve(treeResult);
+        return;
+      }
+      
+      // Filter to only files (not directories) and limit count
+      const files = treeResult.tree
+        .filter(item => item.type === 'blob' && item.size < 1024 * 1024) // Only files < 1MB
+        .slice(0, maxFiles);
+      
+      // Fetch file contents in parallel (limited concurrency)
+      const filesToFetch = files.slice(0, 50); // Limit to 50 files at once
+      const fileContents = [];
+      
+      for (const file of filesToFetch) {
+        try {
+          const fileResult = await new Promise((fileResolve) => {
+            const options = {
+              hostname: 'api.github.com',
+              path: `/repos/${owner}/${repo}/contents/${file.path}?ref=${branch}`,
+              method: 'GET',
+              headers: {
+                'User-Agent': 'Claude-Code-Desktop/1.0',
+                'Accept': 'application/vnd.github.v3+json'
+              },
+              timeout: 30000
+            };
+            
+            const req = https.request(options, (res) => {
+              let data = '';
+              res.on('data', chunk => data += chunk);
+              res.on('end', () => {
+                try {
+                  const fileData = JSON.parse(data);
+                  if (res.statusCode === 200 && fileData.encoding === 'base64' && fileData.content) {
+                    const content = Buffer.from(fileData.content.replace(/\n/g, ''), 'base64').toString('utf-8');
+                    fileResolve({ 
+                      success: true, 
+                      path: file.path,
+                      content,
+                      size: file.size
+                    });
+                  } else {
+                    fileResolve({ success: false, error: 'Invalid file format' });
+                  }
+                } catch (e) {
+                  fileResolve({ success: false, error: e.message });
+                }
+              });
+            });
+            
+            req.on('error', error => fileResolve({ success: false, error: error.message }));
+            req.on('timeout', () => {
+              req.destroy();
+              fileResolve({ success: false, error: 'Timeout' });
+            });
+            
+            req.setTimeout(30000);
+            req.end();
+          });
+          
+          if (fileResult.success) {
+            fileContents.push(fileResult);
+          }
+        } catch (error) {
+          // Skip failed files
+        }
+      }
+      
+      resolve({
+        success: true,
+        totalFiles: files.length,
+        fetchedFiles: fileContents.length,
+        files: fileContents
+      });
+    } catch (error) {
+      resolve({ success: false, error: `Error: ${error.message}` });
+    }
   });
 });
